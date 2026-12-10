@@ -1,0 +1,13 @@
+config.local.json
+*.sqlite3
+*.sqlite3-*
+local-state.json
+local-state.tmp
+__pycache__/
+qa-*
+qa*.cjs
+inspect_sources.py
+integrate_dashboard.py
+finalize.py
+LEEME.md
+*.log
