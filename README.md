@@ -2,6 +2,14 @@
 
 Aplicativo independiente del mockup del Gemelo Digital de Metro. Visor documental sobre la base catastral del corredor de Bogotá y dashboard de seguimiento de redes de la Primera Línea del Metro.
 
+## Aplicativo publicado
+
+**[Abrir TAR L1MB en la web](https://tar-l1mb.alegon.chatgpt.site/#seguimiento)** · [Visor territorial](https://tar-l1mb.alegon.chatgpt.site/#fase-i).
+
+La consulta pública no requiere iniciar sesión ni mantener encendido el servidor local. La versión alojada conserva avances y revisiones en una base compartida D1; sincronizar capturas requiere iniciar sesión con una cuenta autorizada. El código de esta versión está en `web/`. La línea base mantiene el corte del **31 de agosto de 2026**. Los PDF, CAD y Excel originales siguen en la carpeta local; la web incluye la geometría extraída, los metadatos y los datos del dashboard.
+
+Las instrucciones siguientes corresponden a la instalación local. Sus registros y las colas de cada navegador son independientes de la versión web.
+
 ## Funciones
 
 - **FASE I:** visor de elementos CAD sobre catastro, metadatos al pasar el mouse y ficha al seleccionar; inventario documental, PDF con páginas y zoom, descarga de originales y relaciones documentadas con UE.
@@ -29,7 +37,7 @@ El modo online conecta con el servidor TAR local. La vista se actualiza cada cin
 
 Se registra **longitud ejecutada acumulada**, con fecha, responsable, evidencia y observación. La cola evita duplicados por identificador de evento; el servidor exige la versión vigente de la actividad y el hash de la línea base. Los conflictos se conservan para revisión explícita. No se aceptan metros negativos, fechas futuras o anteriores al corte inicial, ni cantidades en actividades sin diseño positivo. Las reducciones y sobrecantidades requieren justificación.
 
-El responsable es declarado, sin autenticación multiusuario. El repositorio público almacena código y datos de consulta; **no es un despliegue de un backend público ni una base compartida en Internet**. Para operación multiusuario remota se requiere un servidor con HTTPS, autenticación, permisos y respaldos. GitHub Pages por sí solo no ejecuta Python ni SQLite.
+En la instalación local, el responsable es declarado, sin autenticación multiusuario. La versión web publicada arriba incorpora HTTPS, autenticación y una base compartida; el repositorio de GitHub conserva ambas versiones. GitHub Pages por sí solo no ejecuta Python ni SQLite.
 
 Los PDF, CAD y Excel originales permanecen en la carpeta fuente. El Service Worker almacena el aplicativo, cartografía y datos tabulares de consulta; no descarga todos los documentos originales para uso offline.
 

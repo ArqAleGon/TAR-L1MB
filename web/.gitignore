@@ -1,0 +1,7 @@
+dist/
+.wrangler/
+*.sqlite3
+*.log
+.env*
+!.env.example
+node_modules/

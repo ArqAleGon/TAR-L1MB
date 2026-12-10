@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+const hosting=JSON.parse(fs.readFileSync('.openai/hosting.json'));
+hosting.d1='DB';delete hosting.static;fs.writeFileSync('.openai/hosting.json',JSON.stringify(hosting,null,2));
+fs.mkdirSync('dist/server',{recursive:true});fs.mkdirSync('dist/.openai',{recursive:true});
+fs.cpSync('public','dist/client',{recursive:true});
+fs.copyFileSync('.openai/hosting.json','dist/.openai/hosting.json');
+const activities=JSON.parse(fs.readFileSync('public/data/activities.json'));
+const catalog=JSON.parse(fs.readFileSync('public/data/catalog.json'));
+const workbook=JSON.parse(fs.readFileSync('public/data/workbook.json'));
+const ues=JSON.parse(fs.readFileSync('public/data/ue.geojson')).features.map(f=>f.properties.ue);
+const baseline={activities,hash:workbook.sha256,documentIds:catalog.documents.map(d=>d.id),ues};
+fs.writeFileSync('dist/server/index.js',fs.readFileSync('worker/index.js','utf8').replace('/*BASELINE*/{}',JSON.stringify(baseline)));
+fs.writeFileSync('dist/server/wrangler.json',JSON.stringify({name:'tar-l1mb',main:'index.js',compatibility_date:'2026-12-01',assets:{directory:'../client',binding:'ASSETS',run_worker_first:['/api/*','/source/*']},d1_databases:[{binding:'DB',database_name:'local',database_id:'00000000-0000-4000-8000-000000000000'}]},null,2));
+console.log(JSON.stringify({built:true,activities:activities.length,documents:catalog.documents.length}));

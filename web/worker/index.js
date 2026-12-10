@@ -1,0 +1,81 @@
+const baseline=/*BASELINE*/{};
+const cutoff='2026-08-31';
+const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+function fail(message,status=400){throw Object.assign(new Error(message),{status})}
+function identity(request,env){
+ const id=request.headers.get('oai-authenticated-user-id'),email=request.headers.get('oai-authenticated-user-email');
+ const allowed=(env.TAR_EDITOR_EMAILS||'').toLowerCase().split(',').map(v=>v.trim());
+ return {signedIn:!!(id&&email),canWrite:!!(id&&email&&allowed.includes(email.toLowerCase())),id,email};
+}
+function authorize(request,env){
+ const who=identity(request,env);
+ if(!who.signedIn)fail('Inicia sesión para sincronizar. La captura permanece guardada en este dispositivo.',401);
+ if(!who.canWrite)fail('Esta cuenta tiene acceso de consulta. La captura permanece en el dispositivo.',403);
+ if(request.headers.get('Origin')!==new URL(request.url).origin)fail('Origen no permitido',403);
+ return who;
+}
+async function body(request){
+ if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail('Se requiere JSON',415);
+ const text=await request.text();if(text.length>16000)fail('Registro demasiado grande',413);
+ try{return JSON.parse(text)}catch{fail('JSON no válido')}
+}
+async function snapshot(db){
+ const {results}=await db.prepare('SELECT seq,payload FROM events ORDER BY seq').all();
+ const events=results.map(r=>({...JSON.parse(r.payload),seq:r.seq}));
+ return {events,settings:{baselineDate:cutoff},baselineHash:baseline.hash,revision:events.at(-1)?.seq||0,serverTime:new Date().toISOString()};
+}
+function validate(data){
+ if(data.sourceHash!==baseline.hash)fail('La captura pertenece a otra versión del Excel.',409);
+ const activity=baseline.activities.find(a=>a.id===data.activityId);
+ if(!activity||typeof data.eventId!=='string'||data.eventId.length<9||data.eventId.length>99)fail('Actividad o identificador no válido');
+ const date=String(data.date||''),today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date<cutoff||date>today)fail('Fecha fuera del intervalo de seguimiento');
+ const executed=data.executed,version=data.baseVersion;
+ if(typeof executed!=='number'||!Number.isFinite(executed)||executed<0||!Number.isInteger(version)||version<0)fail('Cantidad o versión no válida');
+ if(!(activity.length>0))fail('Actividad sin cantidad de diseño positiva');
+ const author=String(data.author||'').trim(),note=String(data.note||'').trim(),evidence=String(data.evidence||'').trim();
+ if(!author||author.length>160||note.length>4000||evidence.length>2000)fail('Responsable obligatorio o texto demasiado largo');
+ return {activity,event:{eventId:data.eventId,activityId:activity.id,date,executed,author,note,evidence,baseVersion:version,sourceHash:baseline.hash}};
+}
+function duplicate(row,event){const saved=JSON.parse(row.payload);if(Object.entries(event).some(([k,v])=>saved[k]!==v))fail('El identificador de captura ya tiene otros valores.',409);return {...saved,seq:row.seq,deduplicated:true}}
+async function append(db,data,who){
+ const {activity,event}=validate(data);
+ const existing=await db.prepare('SELECT seq,payload FROM events WHERE event_id=?').bind(event.eventId).first();
+ if(existing)return duplicate(existing,event);
+ const last=await db.prepare('SELECT seq,payload FROM events WHERE activity_id=? ORDER BY seq DESC LIMIT 1').bind(activity.id).first();
+ if((last?.seq||0)!==event.baseVersion)fail('La actividad cambió. Revisa el acumulado antes de reenviar.',409);
+ const prior=last?JSON.parse(last.payload):null;
+ if(prior&&event.date<prior.date)fail('Existe un registro posterior; conserva la secuencia temporal.',409);
+ const previous=prior?.executed??(Number(activity.executed)||0);
+ if((event.executed<previous||event.executed>activity.length)&&!event.note)fail('Una corrección a la baja o sobrecantidad requiere justificación');
+ const saved={...event,previousExecuted:previous,delta:event.executed-previous,sourceRow:activity.sourceRow,receivedAt:new Date().toISOString(),actorId:who.id};
+ const result=await db.prepare('INSERT OR IGNORE INTO events(event_id,activity_id,payload) SELECT ?,?,? WHERE COALESCE((SELECT MAX(seq) FROM events WHERE activity_id=?),0)=?').bind(event.eventId,activity.id,JSON.stringify(saved),activity.id,event.baseVersion).run();
+ const actual=await db.prepare('SELECT seq,payload FROM events WHERE event_id=?').bind(event.eventId).first();
+ if(!actual)fail('La actividad cambió durante la sincronización; revisa el acumulado.',409);
+ return result.meta.changes?{...saved,seq:actual.seq}:duplicate(actual,event);
+}
+async function reviews(db){const {results}=await db.prepare('SELECT payload FROM reviews ORDER BY seq').all();const history=results.map(r=>JSON.parse(r.payload)),values={};for(const r of history)values[r.documentId]=r;return {reviews:values,history}}
+export default {async fetch(request,env){
+ try{
+ const url=new URL(request.url),path=url.pathname;
+ if(path==='/api/session'){
+  const who=identity(request,env);return json({hosted:true,signedIn:who.signedIn,canWrite:who.canWrite,email:who.email||null,signInUrl:'/signin-with-chatgpt?return_to=%2F%23seguimiento',signOutUrl:'/signout-with-chatgpt?return_to=%2F%23seguimiento'});
+ }
+ if(path==='/api/health')return json({ok:true,hosted:true,sourceAvailable:false,documents:baseline.documentIds.length});
+ if(path==='/api/progress'&&request.method==='GET')return json(await snapshot(env.DB));
+ if(path==='/api/state'&&request.method==='GET')return json(await reviews(env.DB));
+ if(request.method==='POST'&&path==='/api/progress'){const who=authorize(request,env);return json(await append(env.DB,await body(request),who))}
+ if(request.method==='POST'&&path==='/api/review'){
+  const who=authorize(request,env),d=await body(request),ue=String(d.ue||''),note=String(d.note||''),evidence=String(d.evidence||'');
+  if(!baseline.documentIds.includes(d.documentId)||!['Pendiente','En revisión','Revisado','Con observaciones'].includes(d.status))fail('Documento o estado no válido');
+  if(ue&&(!baseline.ues.includes(ue)||!evidence.trim()))fail('UE válida y evidencia obligatorias');
+  if(note.length>4000||evidence.length>4000)fail('Texto demasiado largo');
+  const item={documentId:d.documentId,status:d.status,ue,note,evidence,updatedAt:new Date().toISOString(),actorId:who.id,linkType:ue?'Vínculo manual documentado':'Sin vínculo espacial'};
+  await env.DB.prepare('INSERT INTO reviews(document_id,payload) VALUES(?,?)').bind(item.documentId,JSON.stringify(item)).run();return json(item);
+ }
+ if(path.startsWith('/api/'))return json({error:'Ruta no disponible'},404);
+ if(path.startsWith('/source/'))return json({error:'El documento original se consulta en la versión local. Las capas y metadatos derivados están disponibles en la web.'},404);
+ if(!['GET','HEAD'].includes(request.method))return json({error:'Método no permitido'},405);
+ return env.ASSETS.fetch(request);
+ }catch(error){return json({error:error.status?error.message:'No se pudo completar la operación. Conserva la captura y vuelve a intentar.'},error.status||500)}
+}};
