@@ -22,4 +22,22 @@ class ProgressTest(unittest.TestCase):
  def test_default_cutoff_without_settings(self):
   with p.connect() as c:c.execute('DELETE FROM settings')
   with self.assertRaises(ValueError):p.append(self.event(date='2026-08-30'))
+ def test_types_and_retry(self):
+  a=p.append(self.event())
+  event=self.event(eventId='test-partial-00002',reportKind='parcial',reportedQuantity=5,baseVersion=a['seq'])
+  b=p.append(event);self.assertEqual(b['executed'],8);self.assertEqual(p.append(event)['executed'],8)
+  design=p.BY_ID['row-2']['length']
+  c=p.append(self.event(eventId='test-remaining-00003',reportKind='restante',reportedQuantity=design-10,baseVersion=b['seq']))
+  self.assertEqual(c['executed'],10);self.assertEqual(c['remaining'],design-10);self.assertEqual(c['designedAtReport'],design)
+  with self.assertRaises(ValueError):p.append(self.event(reportKind='totalizado'))
+  with self.assertRaises(ValueError):p.append(self.event(reportKind='restante',reportedQuantity=design+1))
+ def test_attachment_integrity_and_link(self):
+  import attachments_store as store,hashlib
+  store.ROOT=Path(tempfile.mkdtemp(prefix='tar-evidence-test-'))
+  data=b'Evidencia';sha=hashlib.sha256(data).hexdigest()
+  with self.assertRaises(ValueError):store.upload('test-evidence-event','test-evidence-file','prueba.txt',data,'bad')
+  meta=store.upload('test-evidence-event','test-evidence-file','prueba.txt',data,sha)
+  with self.assertRaises(p.Conflict):p.append(self.event(attachments=[meta]))
+  saved=p.append(self.event(eventId='test-evidence-event',attachments=[meta]));self.assertEqual(saved['attachments'][0]['sha256'],sha)
+  self.assertEqual(p.append(self.event(eventId='test-evidence-event',attachments=[meta]))['seq'],saved['seq'])
 if __name__=='__main__':unittest.main()

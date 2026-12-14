@@ -33,17 +33,24 @@ def append(data):
  datetime.date.fromisoformat(cutoff)
  if cutoff>datetime.date.today().isoformat():raise ValueError('No se puede registrar avance en una fecha futura')
  if not author or len(author)>160 or len(note)>4000 or len(evidence)>2000:raise ValueError('Responsable obligatorio o texto demasiado largo')
- try:executed=float(data['executed']);version=int(data.get('baseVersion',0))
+ kind=data.get('reportKind','acumulativo')
+ if kind not in ['acumulativo','parcial','restante']:raise ValueError('Tipo de avance no válido')
+ try:executed=float(data.get('reportedQuantity',data.get('executed')));version=int(data.get('baseVersion',0))
  except (ValueError,KeyError,TypeError):raise ValueError('Cantidad acumulada inválida')
  if not math.isfinite(executed) or executed<0:raise ValueError('La cantidad debe ser finita y mayor o igual a cero')
  a=BY_ID[aid];total=a['length']
  if not isinstance(total,(int,float)) or total<=0:raise ValueError('Actividad sin cantidad de diseño positiva. Debe revisarse la línea base antes de registrar metros.')
+ reported=executed
+ if kind=='restante' and reported>total:raise ValueError('El restante no puede superar el diseño')
  with connect() as c:
+  import attachments_store
+  attachments_store.init(c)
   c.execute('BEGIN IMMEDIATE')
+  attachments=attachments_store.resolve(c,eid,data.get('attachments',[]))
   existing=c.execute('SELECT payload,seq FROM events WHERE event_id=?',(eid,)).fetchone()
   if existing:
-   saved=json.loads(existing['payload'])
-   if any(saved.get(k)!=v for k,v in {'activityId':aid,'date':cutoff,'executed':executed,'author':author,'note':note,'evidence':evidence,'baseVersion':version}.items()):raise Conflict('El identificador de captura ya fue utilizado con otros valores')
+   saved=json.loads(existing['payload']);normalized={**saved,'reportKind':saved.get('reportKind','acumulativo'),'reportedQuantity':saved.get('reportedQuantity',saved['executed']),'attachments':saved.get('attachments',[])}
+   if any(normalized.get(k)!=v for k,v in {'activityId':aid,'date':cutoff,'reportKind':kind,'reportedQuantity':reported,'attachments':attachments,'author':author,'note':note,'evidence':evidence,'baseVersion':version}.items()):raise Conflict('El identificador de captura ya fue utilizado con otros valores')
    return saved|{'seq':existing['seq'],'deduplicated':True}
   baseline=c.execute("SELECT value FROM settings WHERE key='baselineDate'").fetchone()
   baseline_date=json.loads(baseline['value']) if baseline else '2026-08-31'
@@ -53,7 +60,8 @@ def append(data):
   prior=json.loads(last['payload']) if last else None
   if prior and cutoff<prior['date']:raise Conflict('Existe un registro posterior. Conserva la secuencia temporal o registra una corrección en la fecha vigente.')
   previous=prior['executed'] if prior else (a['executed'] if isinstance(a['executed'],(int,float)) else 0)
+  executed=previous+reported if kind=='parcial' else total-reported if kind=='restante' else reported
   if (executed<previous or executed>total) and not note:raise ValueError('Una corrección a la baja o una cantidad superior al diseño requiere justificación')
-  item={'eventId':eid,'activityId':aid,'date':cutoff,'executed':executed,'previousExecuted':previous,'delta':executed-previous,'author':author,'note':note,'evidence':evidence,'baseVersion':version,'sourceHash':HASH,'receivedAt':datetime.datetime.now().astimezone().isoformat(),'sourceRow':a['sourceRow']}
+  item={'eventId':eid,'activityId':aid,'date':cutoff,'executed':executed,'reportKind':kind,'reportedQuantity':reported,'designedAtReport':total,'remaining':max(0,total-executed),'attachments':attachments,'previousExecuted':previous,'delta':executed-previous,'author':author,'note':note,'evidence':evidence,'baseVersion':version,'sourceHash':HASH,'receivedAt':datetime.datetime.now().astimezone().isoformat(),'sourceRow':a['sourceRow']}
   cur=c.execute('INSERT INTO events (event_id,activity_id,payload) VALUES (?,?,?)',(eid,aid,json.dumps(item,ensure_ascii=False)));item['seq']=cur.lastrowid
  return item

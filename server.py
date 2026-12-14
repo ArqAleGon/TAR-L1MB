@@ -3,7 +3,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlsplit,parse_qs,quote
 import json,mimetypes,re,threading,datetime,argparse,os
-import progress_store
+import progress_store,attachments_store
 ROOT=Path(__file__).resolve().parent;DIST=ROOT/'dist'
 CAT=json.loads((DIST/'data/catalog.json').read_text(encoding='utf-8'))
 CONFIG=json.loads((ROOT/'config.local.json').read_text(encoding='utf-8')) if (ROOT/'config.local.json').exists() else {}
@@ -27,6 +27,10 @@ class Handler(BaseHTTPRequestHandler):
    return
   if route=='/api/health':self.respond({'ok':True,'sourceAvailable':SOURCE.is_dir(),'documents':len(DOCS)});return
   if route=='/api/progress':self.respond(progress_store.snapshot());return
+  if route.startswith('/api/attachments/'):
+   item=attachments_store.get(route.split('/')[-1])
+   if not item:self.send_error(404);return
+   self.file(item[0],name=item[1]);return
   if route.startswith('/source/'):
    doc=DOCS.get(route.split('/')[-1])
    if not doc:self.send_error(404);return
@@ -36,7 +40,8 @@ class Handler(BaseHTTPRequestHandler):
   rel=route.lstrip('/') or 'index.html';p=(DIST/rel).resolve()
   if not p.is_relative_to(DIST.resolve()):self.send_error(403);return
   self.file(p)
- def file(self,p,download=False):
+ def file(self,p,download=False,name=None):
+  name=name or p.name
   if not p.is_file():self.send_error(404);return
   size=p.stat().st_size;start=0;end=size-1;status=200
   request_range=self.headers.get('Range')
@@ -47,12 +52,12 @@ class Handler(BaseHTTPRequestHandler):
    else:start=max(0,size-int(m[2]))
    if start>=size or start>end:self.send_error(416);return
    status=206
-  mime=mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
+  mime=mimetypes.guess_type(name)[0] or 'application/octet-stream'
   if p.suffix in ['.js','.mjs']:mime='text/javascript; charset=utf-8'
   if p.suffix=='.wasm':mime='application/wasm'
   if p.suffix=='.geojson':mime='application/geo+json'
   self.send_response(status);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(end-start+1));self.send_header('Accept-Ranges','bytes');self.send_header('Cache-Control','no-cache');self.send_header('X-Content-Type-Options','nosniff')
-  self.send_header('Content-Disposition',('attachment' if download else 'inline')+"; filename*=UTF-8''"+quote(p.name))
+  self.send_header('Content-Disposition',('attachment' if download else 'inline')+"; filename*=UTF-8''"+quote(name))
   if status==206:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
   self.end_headers()
   if self.command=='HEAD':return
@@ -66,6 +71,16 @@ class Handler(BaseHTTPRequestHandler):
   except (ConnectionAbortedError,ConnectionResetError,BrokenPipeError):pass
  def do_POST(self):
   if not self.valid_host() or self.headers.get('Origin')!=f'http://{self.headers.get("Host")}':self.send_error(403);return
+  upload=re.fullmatch(r'/api/attachments/([\w-]+)/([\w-]+)',urlsplit(self.path).path)
+  if upload:
+   try:
+    length=int(self.headers.get('Content-Length','0'))
+    if not 0<length<=20*1048576:raise ValueError('Máximo 20 MB por anexo')
+    name=parse_qs(urlsplit(self.path).query).get('name',[''])[0]
+    self.respond(attachments_store.upload(upload[1],upload[2],name,self.rfile.read(length),self.headers.get('X-Content-SHA256')))
+   except progress_store.Conflict as e:self.respond({'error':str(e)},409)
+   except ValueError as e:self.respond({'error':str(e)},400)
+   return
   if self.path not in ['/api/review','/api/progress','/api/settings'] or self.headers.get('Content-Type','').split(';')[0]!='application/json':self.send_error(400);return
   try:
    length=int(self.headers.get('Content-Length','0'))

@@ -6,7 +6,7 @@ Aplicativo independiente del mockup del Gemelo Digital de Metro. Visor documenta
 
 **[Abrir TAR L1MB en la web](https://tar-l1mb.alegon.chatgpt.site/#seguimiento)** · [Visor territorial](https://tar-l1mb.alegon.chatgpt.site/#fase-i).
 
-La consulta pública no requiere iniciar sesión ni mantener encendido el servidor local. La versión alojada conserva avances y revisiones en una base compartida D1; sincronizar capturas requiere iniciar sesión con una cuenta autorizada. El código de esta versión está en `web/`. La línea base mantiene el corte del **31 de agosto de 2026**. Los PDF, CAD y Excel originales siguen en la carpeta local; la web incluye la geometría extraída, los metadatos y los datos del dashboard.
+La consulta pública no requiere iniciar sesión ni mantener encendido el servidor local. La versión alojada conserva avances y revisiones en una base compartida D1; sincronizar capturas requiere iniciar sesión con una cuenta autorizada. El código de esta versión está en `web/`. La línea base mantiene el corte del **31 de agosto de 2026**. Los 129 PDF y el Excel del inventario están disponibles en el visor web mediante almacenamiento R2. Los CAD cuentan con escenas 2D nativas derivadas; sus originales permanecen en la carpeta local.
 
 Las instrucciones siguientes corresponden a la instalación local. Sus registros y las colas de cada navegador son independientes de la versión web.
 
@@ -35,7 +35,7 @@ Abrir **http://127.0.0.1:8794/#fase-ii**. También se puede ejecutar `Iniciar TA
 
 El modo online conecta con el servidor TAR local. La vista se actualiza cada cinco segundos. La captura offline se guarda en IndexedDB, sobrevive a una recarga después de la primera instalación del Service Worker y se sincroniza al recuperar la conexión. El aplicativo debe haberse abierto con conexión al menos una vez.
 
-Se registra **longitud ejecutada acumulada**, con fecha, responsable, evidencia y observación. La cola evita duplicados por identificador de evento; el servidor exige la versión vigente de la actividad y el hash de la línea base. Los conflictos se conservan para revisión explícita. No se aceptan metros negativos, fechas futuras o anteriores al corte inicial, ni cantidades en actividades sin diseño positivo. Las reducciones y sobrecantidades requieren justificación.
+Se registra **Acumulativo**, **Parcial** o **Restante versus diseñado**, con fecha, responsable, archivos de evidencia y observación. Parcial suma un incremento al ejecutado anterior; Restante calcula ejecutado = diseñado − restante. Totalizado fue eliminado. Se conserva el valor reportado junto al resultado calculado. La cola evita duplicados por identificador de evento; el servidor exige la versión vigente de la actividad y el hash de la línea base. Los conflictos se conservan para revisión explícita. No se aceptan metros negativos, fechas futuras o anteriores al corte inicial, ni cantidades en actividades sin diseño positivo. Las reducciones y sobrecantidades requieren justificación.
 
 En la instalación local, el responsable es declarado, sin autenticación multiusuario. La versión web publicada arriba incorpora HTTPS, autenticación y una base compartida; el repositorio de GitHub conserva ambas versiones. GitHub Pages por sí solo no ejecuta Python ni SQLite.
 
@@ -47,7 +47,7 @@ El avance ejecutivo se calcula como suma de longitud ejecutada / suma de longitu
 
 La fecha de corte incluye la última actualización efectiva de cada actividad hasta esa fecha; los registros posteriores no alteran cortes anteriores. Los informes excluyen capturas pendientes de sincronizar y las identifican como tales. Antes del 31/08/2026 no se reconstruye avance sin evidencia. Los estados calculados no equivalen a aceptación contractual.
 
-**Descargar informe** genera HTML autónomo. **Informe PDF / imprimir** abre la versión ejecutiva y permite guardar como PDF mediante el navegador. Los filtros y la revisión sincronizada quedan documentados en el informe.
+**Descargar informe** genera HTML autónomo. **Informe PDF / imprimir** abre la versión ejecutiva y permite guardar como PDF mediante el navegador. Los filtros y la revisión sincronizada quedan documentados en el informe. Se puede discriminar por tipo de red, sección, UE o WorkFront; se incluyen diseñado, ejecutado y restante. El mapa territorial admite zoom, arrastre, pantalla completa y foco automático sobre la UE seleccionada cuando existe coincidencia geométrica exacta.
 
 ## Fuentes, cobertura y límites
 
@@ -74,3 +74,9 @@ node --test test-metrics.mjs
 ```
 
 PDF.js se distribuye con su licencia Apache-2.0 en `dist/vendor/LICENSE.pdfjs`. Los logotipos, fuentes y cartografía conservan sus derechos y procedencia; la visibilidad pública del repositorio no constituye una licencia general sobre esos recursos.
+
+## Actualización de visores y anexos
+
+PDF con páginas y zoom; Excel con hojas y paginación; texto e imágenes embebidos. La vista CAD nativa cubre 123 de 124 dibujos, con 3.513.538 curvas y 189.044 textos: no presupone ubicación geográfica. Pendiente de lectura: EAB-15 / 1. ACU_INT_B1-3_01-05.dxf (1f40a10df54005ce6eba). La capa territorial conserva su cobertura y sus controles de correspondencia, que son distintos de la vista nativa.
+
+Los anexos se almacenan con la captura offline en IndexedDB y quedan vinculados al evento al sincronizar. Hasta 10 archivos, 20 MB por archivo y 50 MB por captura. Los anexos de registros web sincronizados pueden consultarse públicamente; los pendientes solo están disponibles para su titular. Un DWG/DXF nuevo adjunto se conserva como evidencia y requiere conversión para obtener una vista gráfica. Respaldar la carpeta local `attachments/` junto con `progress.sqlite3`; en la web, respaldar D1 y R2.

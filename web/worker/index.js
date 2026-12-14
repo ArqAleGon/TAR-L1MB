@@ -30,14 +30,14 @@ function validate(data){
  if(!activity||typeof data.eventId!=='string'||data.eventId.length<9||data.eventId.length>99)fail('Actividad o identificador no válido');
  const date=String(data.date||''),today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date<cutoff||date>today)fail('Fecha fuera del intervalo de seguimiento');
- const executed=data.executed,version=data.baseVersion;
+ const executed=data.reportedQuantity??data.executed,version=data.baseVersion,reportKind=data.reportKind||'acumulativo';if(!['acumulativo','parcial','restante'].includes(reportKind))fail('Tipo de avance no válido');if(reportKind==='restante'&&executed>activity.length)fail('El restante no puede superar el diseño');
  if(typeof executed!=='number'||!Number.isFinite(executed)||executed<0||!Number.isInteger(version)||version<0)fail('Cantidad o versión no válida');
  if(!(activity.length>0))fail('Actividad sin cantidad de diseño positiva');
  const author=String(data.author||'').trim(),note=String(data.note||'').trim(),evidence=String(data.evidence||'').trim();
  if(!author||author.length>160||note.length>4000||evidence.length>2000)fail('Responsable obligatorio o texto demasiado largo');
- return {activity,event:{eventId:data.eventId,activityId:activity.id,date,executed,author,note,evidence,baseVersion:version,sourceHash:baseline.hash}};
+ return {activity,event:{eventId:data.eventId,activityId:activity.id,date,executed,reportedQuantity:executed,reportKind,author,note,evidence,baseVersion:version,sourceHash:baseline.hash,attachments:data.attachments||[]}};
 }
-function duplicate(row,event){const saved=JSON.parse(row.payload);if(Object.entries(event).some(([k,v])=>saved[k]!==v))fail('El identificador de captura ya tiene otros valores.',409);return {...saved,seq:row.seq,deduplicated:true}}
+function duplicate(row,event){const saved=JSON.parse(row.payload),normalized={...saved,reportedQuantity:saved.reportedQuantity??saved.executed,reportKind:saved.reportKind||'acumulativo',attachments:saved.attachments||[]};if(Object.entries(event).some(([k,v])=>k!=='executed'&&JSON.stringify(normalized[k])!==JSON.stringify(v)))fail('El identificador de captura ya tiene otros valores.',409);return {...saved,seq:row.seq,deduplicated:true}}
 async function append(db,data,who){
  const {activity,event}=validate(data);
  const existing=await db.prepare('SELECT seq,payload FROM events WHERE event_id=?').bind(event.eventId).first();
@@ -47,8 +47,9 @@ async function append(db,data,who){
  const prior=last?JSON.parse(last.payload):null;
  if(prior&&event.date<prior.date)fail('Existe un registro posterior; conserva la secuencia temporal.',409);
  const previous=prior?.executed??(Number(activity.executed)||0);
+ event.executed=event.reportKind==='parcial'?previous+event.reportedQuantity:event.reportKind==='restante'?activity.length-event.reportedQuantity:event.reportedQuantity;
  if((event.executed<previous||event.executed>activity.length)&&!event.note)fail('Una corrección a la baja o sobrecantidad requiere justificación');
- const saved={...event,previousExecuted:previous,delta:event.executed-previous,sourceRow:activity.sourceRow,receivedAt:new Date().toISOString(),actorId:who.id};
+ const saved={...event,designedAtReport:activity.length,remaining:Math.max(0,activity.length-event.executed),previousExecuted:previous,delta:event.executed-previous,sourceRow:activity.sourceRow,receivedAt:new Date().toISOString(),actorId:who.id};
  const result=await db.prepare('INSERT OR IGNORE INTO events(event_id,activity_id,payload) SELECT ?,?,? WHERE COALESCE((SELECT MAX(seq) FROM events WHERE activity_id=?),0)=?').bind(event.eventId,activity.id,JSON.stringify(saved),activity.id,event.baseVersion).run();
  const actual=await db.prepare('SELECT seq,payload FROM events WHERE event_id=?').bind(event.eventId).first();
  if(!actual)fail('La actividad cambió durante la sincronización; revisa el acumulado.',409);
@@ -58,13 +59,17 @@ async function reviews(db){const {results}=await db.prepare('SELECT payload FROM
 export default {async fetch(request,env){
  try{
  const url=new URL(request.url),path=url.pathname;
+ const upload=path.match(/^\/api\/attachments\/([\w-]+)\/([\w-]+)$/),file=path.match(/^\/api\/attachments\/([\w-]+)$/),original=path.match(/^\/api\/import-original\/([\w-]+)$/);
+ if(upload&&request.method==='POST')return await uploadEvidence(request,env,upload[1],upload[2]);
+ if(file&&['GET','HEAD'].includes(request.method))return await evidenceRoute(request,env,file[1]);
+ if(original)return await importOriginal(request,env,original[1]);
  if(path==='/api/session'){
   const who=identity(request,env);return json({hosted:true,signedIn:who.signedIn,canWrite:who.canWrite,email:who.email||null,signInUrl:'/signin-with-chatgpt?return_to=%2F%23seguimiento',signOutUrl:'/signout-with-chatgpt?return_to=%2F%23seguimiento'});
  }
  if(path==='/api/health')return json({ok:true,hosted:true,sourceAvailable:false,documents:baseline.documentIds.length});
  if(path==='/api/progress'&&request.method==='GET')return json(await snapshot(env.DB));
  if(path==='/api/state'&&request.method==='GET')return json(await reviews(env.DB));
- if(request.method==='POST'&&path==='/api/progress'){const who=authorize(request,env);return json(await append(env.DB,await body(request),who))}
+ if(request.method==='POST'&&path==='/api/progress'){const who=authorize(request,env),data=await body(request);data.attachments=await resolveEvidence(env,data,who);return json(await append(env.DB,data,who))}
  if(request.method==='POST'&&path==='/api/review'){
   const who=authorize(request,env),d=await body(request),ue=String(d.ue||''),note=String(d.note||''),evidence=String(d.evidence||'');
   if(!baseline.documentIds.includes(d.documentId)||!['Pendiente','En revisión','Revisado','Con observaciones'].includes(d.status))fail('Documento o estado no válido');
@@ -74,7 +79,7 @@ export default {async fetch(request,env){
   await env.DB.prepare('INSERT INTO reviews(document_id,payload) VALUES(?,?)').bind(item.documentId,JSON.stringify(item)).run();return json(item);
  }
  if(path.startsWith('/api/'))return json({error:'Ruta no disponible'},404);
- if(path.startsWith('/source/'))return json({error:'El documento original se consulta en la versión local. Las capas y metadatos derivados están disponibles en la web.'},404);
+ if(path.startsWith('/source/')){const doc=baseline.documents.find(d=>d.id===path.slice(8)&&d.publishOriginal);if(!doc)return json({error:'Consulta la vista CAD incorporada. El original de este formato permanece en la instalación local.'},404);return await serveObject(request,env,'original/'+doc.id,doc.name,attachmentTypes[doc.format.toLowerCase()]);}
  if(!['GET','HEAD'].includes(request.method))return json({error:'Método no permitido'},405);
  return env.ASSETS.fetch(request);
  }catch(error){return json({error:error.status?error.message:'No se pudo completar la operación. Conserva la captura y vuelve a intentar.'},error.status||500)}
