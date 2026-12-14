@@ -16,7 +16,7 @@ function authorize(request,env){
 }
 async function body(request){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail('Se requiere JSON',415);
- const text=await request.text();if(text.length>16000)fail('Registro demasiado grande',413);
+ const text=await request.text();if(text.length>32000)fail('Registro demasiado grande',413);
  try{return JSON.parse(text)}catch{fail('JSON no válido')}
 }
 async function snapshot(db){
@@ -33,11 +33,11 @@ function validate(data){
  const executed=data.reportedQuantity??data.executed,version=data.baseVersion,reportKind=data.reportKind||'acumulativo';if(!['acumulativo','parcial','restante'].includes(reportKind))fail('Tipo de avance no válido');if(reportKind==='restante'&&executed>activity.length)fail('El restante no puede superar el diseño');
  if(typeof executed!=='number'||!Number.isFinite(executed)||executed<0||!Number.isInteger(version)||version<0)fail('Cantidad o versión no válida');
  if(!(activity.length>0))fail('Actividad sin cantidad de diseño positiva');
- const author=String(data.author||'').trim(),note=String(data.note||'').trim(),evidence=String(data.evidence||'').trim();
- if(!author||author.length>160||note.length>4000||evidence.length>2000)fail('Responsable obligatorio o texto demasiado largo');
- return {activity,event:{eventId:data.eventId,activityId:activity.id,date,executed,reportedQuantity:executed,reportKind,author,note,evidence,baseVersion:version,sourceHash:baseline.hash,attachments:data.attachments||[]}};
+ const author=String(data.author||'').trim(),note=String(data.note||'').trim(),evidence=String(data.evidence||'').trim(),commitments=String(data.commitments||'').trim(),blockers=String(data.blockers||'').trim();
+ if(!author||author.length>160||note.length>4000||evidence.length>2000||commitments.length>4000||blockers.length>4000)fail('Responsable obligatorio o texto demasiado largo');
+ return {activity,event:{eventId:data.eventId,activityId:activity.id,date,executed,reportedQuantity:executed,reportKind,author,note,evidence,commitments,blockers,baseVersion:version,sourceHash:baseline.hash,attachments:data.attachments||[]}};
 }
-function duplicate(row,event){const saved=JSON.parse(row.payload),normalized={...saved,reportedQuantity:saved.reportedQuantity??saved.executed,reportKind:saved.reportKind||'acumulativo',attachments:saved.attachments||[]};if(Object.entries(event).some(([k,v])=>k!=='executed'&&JSON.stringify(normalized[k])!==JSON.stringify(v)))fail('El identificador de captura ya tiene otros valores.',409);return {...saved,seq:row.seq,deduplicated:true}}
+function duplicate(row,event){const saved=JSON.parse(row.payload),normalized={...saved,reportedQuantity:saved.reportedQuantity??saved.executed,reportKind:saved.reportKind||'acumulativo',attachments:saved.attachments||[],commitments:saved.commitments||'',blockers:saved.blockers||''};if(Object.entries(event).some(([k,v])=>k!=='executed'&&JSON.stringify(normalized[k])!==JSON.stringify(v)))fail('El identificador de captura ya tiene otros valores.',409);return {...saved,seq:row.seq,deduplicated:true}}
 async function append(db,data,who){
  const {activity,event}=validate(data);
  const existing=await db.prepare('SELECT seq,payload FROM events WHERE event_id=?').bind(event.eventId).first();

@@ -31,6 +31,20 @@ class ProgressTest(unittest.TestCase):
   self.assertEqual(c['executed'],10);self.assertEqual(c['remaining'],design-10);self.assertEqual(c['designedAtReport'],design)
   with self.assertRaises(ValueError):p.append(self.event(reportKind='totalizado'))
   with self.assertRaises(ValueError):p.append(self.event(reportKind='restante',reportedQuantity=design+1))
+ def test_commitments_and_blockers(self):
+  event=self.event(commitments='Entregar acta\nResponsable: coordinación',blockers='Pendiente permiso <red>')
+  saved=p.append(event)
+  self.assertEqual(saved['commitments'],event['commitments']);self.assertEqual(saved['blockers'],event['blockers'])
+  self.assertEqual(p.snapshot()['events'][0]['commitments'],event['commitments'])
+  self.assertTrue(p.append(event)['deduplicated'])
+  with self.assertRaises(p.Conflict):p.append({**event,'blockers':'Cambio no autorizado del evento'})
+  for field in ['commitments','blockers']:
+   with self.assertRaises(ValueError):p.append(self.event(**{field:'x'*4001}))
+ def test_legacy_retry_without_followup_fields(self):
+  saved=p.append(self.event())
+  legacy={k:v for k,v in saved.items() if k not in ['commitments','blockers','seq']}
+  with p.connect() as c:c.execute('UPDATE events SET payload=? WHERE seq=?',(json.dumps(legacy),saved['seq']))
+  self.assertTrue(p.append(self.event())['deduplicated'])
  def test_attachment_integrity_and_link(self):
   import attachments_store as store,hashlib
   store.ROOT=Path(tempfile.mkdtemp(prefix='tar-evidence-test-'))

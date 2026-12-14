@@ -12,6 +12,9 @@ Las instrucciones siguientes corresponden a la instalación local. Sus registros
 
 ## Funciones
 
+- **Pantalla completa:** botón global en la cabecera para ampliar todo el aplicativo; salida mediante el mismo botón o Esc.
+- **Compromisos y bloqueantes:** campos separados en el registro de avance, conservados offline y al sincronizar, visibles en el historial y en los informes al corte.
+
 - **FASE I:** visor de elementos CAD sobre catastro, metadatos al pasar el mouse y ficha al seleccionar; inventario documental, PDF con páginas y zoom, descarga de originales y relaciones documentadas con UE.
 - **FASE II y Seguimiento:** dashboard ejecutivo con indicadores ponderados, evolución por cortes disponibles, mapa por UE, comparativos, distribución de estados, ranking de pendientes y alertas. Los gráficos filtran la selección; se puede combinar fecha, categoría de red, sección, UE y estado.
 - **Gestión de avances:** formulario desplegable online/offline, cola persistente, historial y generación de informes HTML imprimibles a PDF para la selección y fecha consultadas. El detalle de actividades conserva la fila de origen del Excel.

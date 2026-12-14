@@ -28,11 +28,11 @@ def configure(data):
  return snapshot()
 def append(data):
  if data.get('sourceHash')!=HASH:raise Conflict('La captura pertenece a otra versión del Excel. Conserva el respaldo y valida la línea base antes de sincronizar.')
- aid=data.get('activityId');eid=str(data.get('eventId',''));author=str(data.get('author','')).strip();note=str(data.get('note','')).strip();evidence=str(data.get('evidence','')).strip();cutoff=str(data.get('date',''))
+ aid=data.get('activityId');eid=str(data.get('eventId',''));author=str(data.get('author','')).strip();note=str(data.get('note','')).strip();evidence=str(data.get('evidence','')).strip();cutoff=str(data.get('date',''));commitments=str(data.get('commitments','')).strip();blockers=str(data.get('blockers','')).strip()
  if aid not in BY_ID or not 8<len(eid)<100:raise ValueError('Actividad o identificador inválido')
  datetime.date.fromisoformat(cutoff)
  if cutoff>datetime.date.today().isoformat():raise ValueError('No se puede registrar avance en una fecha futura')
- if not author or len(author)>160 or len(note)>4000 or len(evidence)>2000:raise ValueError('Responsable obligatorio o texto demasiado largo')
+ if not author or len(author)>160 or len(note)>4000 or len(evidence)>2000 or len(commitments)>4000 or len(blockers)>4000:raise ValueError('Responsable obligatorio o texto demasiado largo')
  kind=data.get('reportKind','acumulativo')
  if kind not in ['acumulativo','parcial','restante']:raise ValueError('Tipo de avance no válido')
  try:executed=float(data.get('reportedQuantity',data.get('executed')));version=int(data.get('baseVersion',0))
@@ -49,8 +49,8 @@ def append(data):
   attachments=attachments_store.resolve(c,eid,data.get('attachments',[]))
   existing=c.execute('SELECT payload,seq FROM events WHERE event_id=?',(eid,)).fetchone()
   if existing:
-   saved=json.loads(existing['payload']);normalized={**saved,'reportKind':saved.get('reportKind','acumulativo'),'reportedQuantity':saved.get('reportedQuantity',saved['executed']),'attachments':saved.get('attachments',[])}
-   if any(normalized.get(k)!=v for k,v in {'activityId':aid,'date':cutoff,'reportKind':kind,'reportedQuantity':reported,'attachments':attachments,'author':author,'note':note,'evidence':evidence,'baseVersion':version}.items()):raise Conflict('El identificador de captura ya fue utilizado con otros valores')
+   saved=json.loads(existing['payload']);normalized={**saved,'reportKind':saved.get('reportKind','acumulativo'),'reportedQuantity':saved.get('reportedQuantity',saved['executed']),'attachments':saved.get('attachments',[]),'commitments':saved.get('commitments',''),'blockers':saved.get('blockers','')}
+   if any(normalized.get(k)!=v for k,v in {'activityId':aid,'date':cutoff,'reportKind':kind,'reportedQuantity':reported,'attachments':attachments,'author':author,'note':note,'evidence':evidence,'commitments':commitments,'blockers':blockers,'baseVersion':version}.items()):raise Conflict('El identificador de captura ya fue utilizado con otros valores')
    return saved|{'seq':existing['seq'],'deduplicated':True}
   baseline=c.execute("SELECT value FROM settings WHERE key='baselineDate'").fetchone()
   baseline_date=json.loads(baseline['value']) if baseline else '2026-08-31'
@@ -62,6 +62,6 @@ def append(data):
   previous=prior['executed'] if prior else (a['executed'] if isinstance(a['executed'],(int,float)) else 0)
   executed=previous+reported if kind=='parcial' else total-reported if kind=='restante' else reported
   if (executed<previous or executed>total) and not note:raise ValueError('Una corrección a la baja o una cantidad superior al diseño requiere justificación')
-  item={'eventId':eid,'activityId':aid,'date':cutoff,'executed':executed,'reportKind':kind,'reportedQuantity':reported,'designedAtReport':total,'remaining':max(0,total-executed),'attachments':attachments,'previousExecuted':previous,'delta':executed-previous,'author':author,'note':note,'evidence':evidence,'baseVersion':version,'sourceHash':HASH,'receivedAt':datetime.datetime.now().astimezone().isoformat(),'sourceRow':a['sourceRow']}
+  item={'eventId':eid,'activityId':aid,'date':cutoff,'executed':executed,'reportKind':kind,'reportedQuantity':reported,'designedAtReport':total,'remaining':max(0,total-executed),'attachments':attachments,'previousExecuted':previous,'delta':executed-previous,'author':author,'note':note,'evidence':evidence,'commitments':commitments,'blockers':blockers,'baseVersion':version,'sourceHash':HASH,'receivedAt':datetime.datetime.now().astimezone().isoformat(),'sourceRow':a['sourceRow']}
   cur=c.execute('INSERT INTO events (event_id,activity_id,payload) VALUES (?,?,?)',(eid,aid,json.dumps(item,ensure_ascii=False)));item['seq']=cur.lastrowid
  return item

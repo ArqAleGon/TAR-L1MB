@@ -19,6 +19,21 @@ test('partial is applied once; remaining preserves design and raw input',async()
  assert.equal((await worker.fetch(req({...event,eventId:'qa-bad-remaining-0005',reportKind:'restante',reportedQuantity:design+1}),e)).status,400);e.DB.close();
 });
 
+test('commitments and blockers persist, retry safely and validate length',async()=>{
+ const e=env(),data={...event,commitments:'Entregar acta\nResponsable: coordinación',blockers:'Pendiente permiso <red>'};
+ const response=await worker.fetch(req(data),e);assert.equal(response.status,200);const saved=await response.json();
+ assert.equal(saved.commitments,data.commitments);assert.equal(saved.blockers,data.blockers);
+ const snap=await (await worker.fetch(new Request('https://example.test/api/progress'),e)).json();assert.equal(snap.events[0].commitments,data.commitments);
+ assert.equal((await (await worker.fetch(req(data),e)).json()).deduplicated,true);
+ assert.equal((await worker.fetch(req({...data,blockers:'Contenido diferente'}),e)).status,409);
+ for(const field of ['commitments','blockers'])assert.equal((await worker.fetch(req({...data,[field]:'x'.repeat(4001)}),e)).status,400);
+ e.DB.close();
+});
+test('legacy records without follow-up fields remain retryable',async()=>{
+ const e=env(),saved=await (await worker.fetch(req(event),e)).json();delete saved.commitments;delete saved.blockers;
+ await e.DB.prepare('UPDATE events SET payload=? WHERE event_id=?').bind(JSON.stringify(saved),event.eventId).run();
+ assert.equal((await (await worker.fetch(req(event),e)).json()).deduplicated,true);e.DB.close();
+});
 test('evidence integrity, event ownership, public linking and byte ranges',async()=>{
  const e=env(),objects=new Map();e.BUCKET={async put(k,b,o){objects.set(k,{bytes:new Uint8Array(b),...o})},async head(k){const o=objects.get(k);return o?{size:o.bytes.length}:null},async get(k,{range}){return {body:objects.get(k).bytes.slice(range.offset,range.offset+range.length)}}};
  const bytes=new TextEncoder().encode('Evidencia de avance'),sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');

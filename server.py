@@ -84,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
   if self.path not in ['/api/review','/api/progress','/api/settings'] or self.headers.get('Content-Type','').split(';')[0]!='application/json':self.send_error(400);return
   try:
    length=int(self.headers.get('Content-Length','0'))
-   if not 0<length<20000:raise ValueError('Tamaño no permitido')
+   if not 0<length<64000:raise ValueError('Tamaño no permitido')
    data=json.loads(self.rfile.read(length))
    if self.path in ['/api/progress','/api/settings']:
     try:self.respond(progress_store.append(data) if self.path=='/api/progress' else progress_store.configure(data))
