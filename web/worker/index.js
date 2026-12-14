@@ -63,6 +63,8 @@ export default {async fetch(request,env){
  if(upload&&request.method==='POST')return await uploadEvidence(request,env,upload[1],upload[2]);
  if(file&&['GET','HEAD'].includes(request.method))return await evidenceRoute(request,env,file[1]);
  if(original)return await importOriginal(request,env,original[1]);
+ if(path.startsWith('/api/import-cad/'))return await importCAD(request,env,path.slice('/api/import-cad/'.length));
+ if(path.startsWith('/data/cad-previews/')){const asset=baseline.cadAssets.find(a=>a.path===path.slice('/data/cad-previews/'.length));if(!asset)return json({error:'Vista no encontrada'},404);return await serveObject(request,env,'cad/'+asset.path,asset.path,asset.path.endsWith('.json')?'application/json':'application/octet-stream');}
  if(path==='/api/session'){
   const who=identity(request,env);return json({hosted:true,signedIn:who.signedIn,canWrite:who.canWrite,email:who.email||null,signInUrl:'/signin-with-chatgpt?return_to=%2F%23seguimiento',signOutUrl:'/signout-with-chatgpt?return_to=%2F%23seguimiento'});
  }

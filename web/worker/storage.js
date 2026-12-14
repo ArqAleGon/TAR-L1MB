@@ -30,3 +30,12 @@ async function importOriginal(request,env,id){
  if(Number(request.headers.get('Content-Length'))!==doc.size)fail('Tamaño de origen no válido',400);
  await env.BUCKET.put('original/'+id,request.body,{sha256:doc.sha256,httpMetadata:{contentType:attachmentTypes[doc.format.toLowerCase()]||'application/octet-stream'},customMetadata:{sha256:doc.sha256}});return json({id,size:doc.size,sha256:doc.sha256});
 }
+
+async function importCAD(request,env,name){
+ if(!env.TAR_IMPORT_KEY||request.headers.get('Authorization')!=='Bearer '+env.TAR_IMPORT_KEY)fail('Acceso no autorizado',403);
+ const asset=baseline.cadAssets.find(a=>a.path===name);if(!asset)fail('Vista fuera del inventario',404);
+ if(request.method==='HEAD'){const head=await env.BUCKET.head('cad/'+name);return new Response(null,{status:head?.customMetadata?.sha256===asset.sha256?200:404})}
+ if(request.method!=='PUT')fail('Método no permitido',405);
+ if(Number(request.headers.get('Content-Length'))!==asset.size)fail('Tamaño incorrecto');
+ await env.BUCKET.put('cad/'+name,request.body,{sha256:asset.sha256,customMetadata:{sha256:asset.sha256},httpMetadata:{contentType:name.endsWith('.json')?'application/json':'application/octet-stream'}});return json({name,size:asset.size});
+}
