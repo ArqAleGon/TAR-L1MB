@@ -4,6 +4,7 @@ async function loadSheets(){if(window.XLSX)return window.XLSX;return sheets??=ne
 export async function showDocument(container,url,name,doc){
  container.innerHTML='<p class="empty">Abriendo documento…</p>';const marker=container.firstChild,ext=name.split('.').pop().toLowerCase();
  try{
+ if(ext==='pdf'&&window.TAR_STATIC_HOST){container.innerHTML='<iframe title="Documento PDF publicado" allowfullscreen></iframe>';container.querySelector('iframe').src=url;return}
  if(ext==='pdf'){const {showPDF}=await import('./pdf-viewer.js');if(!marker.isConnected)return;await showPDF(container,url,name);return}
  if(['dwg','dxf'].includes(ext)&&doc?.id){const {showCAD}=await import('./cad-preview.js');if(!marker.isConnected)return;await showCAD(container,doc);return}
  if(['png','jpg','jpeg','webp','gif','bmp'].includes(ext)){container.innerHTML='<div class="pdf-tools"><button data-zoom=".8">Reducir imagen</button><button data-zoom="1.25">Ampliar imagen</button></div><div class="pdf-scroll"></div>';const img=new Image();img.alt=name;img.src=url;img.style.maxWidth='none';img.style.width='100%';container.querySelector('.pdf-scroll').append(img);let width=100;container.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{width=Math.min(800,Math.max(20,width*Number(b.dataset.zoom)));img.style.width=width+'%'});return}
