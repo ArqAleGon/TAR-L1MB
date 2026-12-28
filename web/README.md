@@ -1,6 +1,6 @@
 # TAR L1MB · versión web
 
-Versión alojada del visor y dashboard TAR. Consulta pública de cartografía, elementos CAD, metadatos, línea base e informes. Los PDF y el Excel del inventario se sirven desde R2; los dibujos CAD disponen de una vista 2D en coordenadas nativas, independiente de la capa territorial. Los originales CAD permanecen en la instalación local.
+Versión alojada del visor y dashboard TAR. Consulta pública de cartografía, elementos CAD, metadatos, línea base e informes. El catálogo publicado contiene 360 documentos: los 129 PDF y el Excel ya sincronizados se sirven desde R2, y los documentos más recientes conservan su ficha cuando el original aún no forma parte de R2. Los dibujos CAD disponen de una vista 2D en coordenadas nativas, independiente de la capa territorial. Los originales CAD permanecen en la instalación local.
 
 El servidor Cloudflare Worker usa D1 para conservar avances, revisiones y metadatos de anexos, y R2 para los archivos. La fecha de corte inicial es 2026-08-31. Se conservan los controles de cantidades, fechas, versión por actividad, idempotencia y hash de la fuente Excel.
 
@@ -12,7 +12,7 @@ Los anexos se guardan en IndexedDB junto con la captura offline. Al sincronizar 
 
 PDF, Excel, texto e imágenes se visualizan dentro del aplicativo. Excel tiene selección de hoja y paginación; no recalcula fórmulas. CAD utiliza escenas derivadas del inventario; un DWG nuevo adjunto requiere conversión antes de tener vista gráfica. No se infiere georreferenciación a partir del nombre de un archivo.
 
-La escritura requiere identidad proporcionada por Sites y un correo incluido en el secreto `TAR_EDITOR_EMAILS` (lista separada por comas). La consulta no requiere iniciar sesión. No se acepta un responsable declarado como sustituto de la identidad autenticada. Las capturas offline permanecen en IndexedDB hasta poder sincronizar con la cuenta autorizada. El navegador local y el dominio público tienen almacenes distintos; las colas locales no se migran automáticamente.
+La publicación actual es de solo lectura para visitantes públicos: no muestra ni expone controles de registro, modificación, eliminación o revisión. Las rutas de escritura existentes siguen protegidas por identidad de Sites y por la lista del secreto `TAR_EDITOR_EMAILS`; no hay credenciales ni correo editor en los activos del cliente. La captura y modificación operativas permanecen en la instalación local TAR.
 
 `node build.mjs` produce `dist/server/index.js` y `dist/client`. Las migraciones de esquema se encuentran en `drizzle/`; Sites las aplica durante el despliegue. `node --test worker.test.mjs` verifica autorización, validación, idempotencia y conflictos concurrentes con una base temporal en memoria.
 
