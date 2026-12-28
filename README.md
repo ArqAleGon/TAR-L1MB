@@ -4,9 +4,9 @@ Aplicativo independiente del mockup del Gemelo Digital de Metro. Visor documenta
 
 ## Aplicativo publicado
 
-**[Abrir TAR L1MB en la web](https://tar-l1mb.alegon.chatgpt.site/#seguimiento)** · [Visor territorial](https://tar-l1mb.alegon.chatgpt.site/#fase-i).
+**[Abrir TAR L1MB en la web](https://arqalegon.github.io/TAR-L1MB/#fase-ii)** · [Visor territorial](https://arqalegon.github.io/TAR-L1MB/#fase-i).
 
-La consulta pública no requiere iniciar sesión ni mantener encendido el servidor local. La versión alojada conserva avances y revisiones en una base compartida D1; sincronizar capturas requiere iniciar sesión con una cuenta autorizada. El código de esta versión está en `web/`. La línea base mantiene el corte del **31 de agosto de 2026**. Los 129 PDF y el Excel del inventario están disponibles en el visor web mediante almacenamiento R2. Los CAD cuentan con escenas 2D nativas derivadas; sus originales permanecen en la carpeta local.
+La consulta pública no requiere iniciar sesión ni mantener encendido el servidor local. La versión de GitHub Pages es estática y de solo lectura; el código de compilación está en `web/static-build.mjs` y el flujo de publicación en `.github/workflows/deploy-pages.yml`. La línea base mantiene el corte del **31 de agosto de 2026**. El catálogo público incluye 360 documentos, con 129 PDF y el Excel publicados; los documentos sin original en R2 muestran una ficha explícita sin descargar el archivo. La versión Cloudflare anterior se conserva como fuente de esos originales y de datos compartidos históricos.
 
 Las instrucciones siguientes corresponden a la instalación local. Sus registros y las colas de cada navegador son independientes de la versión web.
 
